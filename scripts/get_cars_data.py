@@ -1,3 +1,6 @@
+import os
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import time
 import random
 import re
@@ -7,11 +10,8 @@ from scraper import parser
 
 models.Base.metadata.create_all(bind=engine)
 
-CAR_BRANDS =[ "dodge", "fiat", "ford", "geely", "honda", "hyundai", "jeep", "kia", "infiniti",  "lexus", "lada", "mazda", "mercedes", 
-             "mitsubishi", "nissan", "opel", "peugeot", "jaguar", "porsche", "renault", "skoda", "ssangyong", "subaru", "suzuki", 
-             "toyota", "volkswagen", "volvo", "landrover", "mini", "seat", "saab", "tesla"
-]
-
+CAR_BRANDS =[ "hummer", "zeekr"]
+    
 def start_scraping(start_page=1, target_cars=20000):
     db = SessionLocal()
     cars_saved = 0
@@ -36,15 +36,18 @@ def start_scraping(start_page=1, target_cars=20000):
                 
                 if not html:
                     print(f"Не вдалося завантажити сторінку {page}.")
-                    print("Можливо, сайт нас тимчасово заблокував. Робимо паузу 60 секунд...")
-                    time.sleep(1800)
+                    time.sleep(10)
                         
                     continue
                     
                 car_links = parser.parse_search_page(html)
                 
                 if not car_links:
-                    print("Посилань не знайдено. Або ми дійшли до кінця сайту, або змінився дизайн.")
+                    if page == 1:
+                        print("0 посилань на першій сторінці. Можливо, це прихований захист. Чекаємо 30с і йдемо до наступної марки.")
+                        time.sleep(30)
+                    else:
+                        print(f" Сторінки для {brand.upper()} закінчилися.")
                     break
                     
                 print(f"Знайдено {len(car_links)} авто. Перевіряємо базу...")

@@ -1,16 +1,10 @@
-from curl_cffi import requests
 from bs4 import BeautifulSoup
+from DrissionPage import ChromiumPage, ChromiumOptions
 import re
 import time
 import random
+import winsound  
 
-HEADERS = {
-    "User-Agent": "'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'"
-}
-
-COOKIES = {
-    "cf_clearance": "OtkEiHlpmEM3.kNjTzrfvGtywl77_Fshl8Vz_zq1hP8-1776842497-1.2.1.1-EgDAMwQ7H4zr0FkT9TveBeZ6pwidS0jvMMI5iLr0e90u2noyEiJO.uZ5YVflYA8VqOPRkTiAew6rQJWLF76uTk45W1SduIBnKPo1xhN7_MdVVUrndgoJcJL6HenRAgro_zsyO6yqxP_BUPt4.19MmKGThmBeR1WfOlayYOwWJp9QsSZpGnB646sSaLsDW1aAoqt_aYGIUNgQG7OZq3Q7gccwL.QJZUZAjdpbYtEC1wRPo.z3MQBHivxRiNjgkP9osf9qvVYuC9ekcrTSJ7h8Xrl8uOHshMUYobuqg.Y65cPnRg91oxkHyzL8DEmPvt8eNemC8yQzpxQ67PUxGu02Vg"
-}
 FUEL_MAP = {
     'газ': 'Газ/Бензин',
     'бензин': 'Бензин',
@@ -35,39 +29,79 @@ DRIVE_MAP = {
     '4x4': 'Повний'
 }
 
+
+co = ChromiumOptions()
+page = ChromiumPage(co)
+
+
+def _alert_user():
+    print("\n" + "!"*55)
+    print("  Перейдіть у вікно браузера і пройдіть капчу вручну.")
+    print("  Парсер автоматично продовжить після проходження.")
+    print("!"*55 + "\n")
+
+    try:
+        for _ in range(8):
+            winsound.PlaySound("SystemHand", winsound.SND_ALIAS)
+            time.sleep(1.5)
+    except Exception:
+        pass  
+
+def is_turnstile(page: ChromiumPage) -> bool:
+    
+    title = page.title.lower()
+    if "just a moment" in title or "attention required" in title:
+        return True
+
+    html_lower = page.html.lower()
+    if "триває перевірка безпеки" in html_lower or "зловмисних ботів" in html_lower:
+        return True
+
+    return False
+
+def wait_for_human(page: ChromiumPage, timeout: int = 120) -> bool:
+    _alert_user()
+
+    start = time.time()
+    while time.time() - start < timeout:
+        time.sleep(1)
+
+        if not is_turnstile(page):
+            if "just a moment" not in page.html.lower():
+                print("Перевірку пройдено! Продовжуємо парсинг...")
+                time.sleep(1.5)  
+                return True
+
+        elapsed = int(time.time() - start)
+        if elapsed % 15 == 0 and elapsed > 0:
+            remaining = timeout - elapsed
+            print(f"Очікування проходження капчі... залишилось {remaining}с")
+
+    print("Час очікування вичерпано (2 хв). Пропускаємо сторінку.")
+    return False
+
 def get_html(url: str, retries: int = 3):
 
     for attempt in range(retries):
         try:
-            time.sleep(random.uniform(1.5, 3.5))
+            time.sleep(random.uniform(1.0, 2.0))
             
-
-            response = requests.get(
-                url, 
-                headers=HEADERS,
-                cookies=COOKIES,
-                impersonate="chrome120", 
-                timeout=15
-            )
-            response.encoding = 'windows-1251'
+            page.get(url)
             
-            if response.status_code == 200:
-                return response.text
-                
-            if response.status_code == 403:
-                print("Сайт видав 403 Forbidden (Блокування IP).")
-                return None
-                
-            return None
+            if is_turnstile(page):
+                success = wait_for_human(page, timeout=120)
+                if success:
+                    print(f"Перезавантажую: {url}")
+                    time.sleep(2)
+                else:
+                    raise Exception("Cloudflare не пройдено вчасно")
+                    
+            return page.html
             
-        except requests.errors.RequestsError as e:
+        except Exception as e:
             print(f"Збій мережі (Спроба {attempt + 1}/{retries}): {e}")
             print("Чекаємо 5 секунд перед повтором...")
             time.sleep(5)
-            
-        except Exception as e:
-            print(f" Невідома помилка: {e}")
-            return None
         
     print(f"Не вдалося завантажити сторінку після {retries} спроб.")
     return None
